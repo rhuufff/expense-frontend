@@ -21,13 +21,14 @@ function AddExpense() {
     date: today(),
   })
   const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
 
   function handleChange(event) {
     const { name, value } = event.target
     setForm((previous) => ({ ...previous, [name]: value }))
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
 
     const amount = Number(form.amount)
@@ -41,13 +42,21 @@ function AddExpense() {
       return
     }
 
-    addExpense({
+    setError("")
+    setSaving(true)
+    const saved = await addExpense({
       title: form.title.trim(),
       amount,
       category: form.category,
       date: form.date,
     })
-    navigate("/expenses")
+    setSaving(false)
+
+    if (saved) {
+      navigate("/expenses")
+    } else {
+      setError("Expense save nahi hua. Backend chal raha hai ya nahi dekho.")
+    }
   }
 
   return (
@@ -102,8 +111,8 @@ function AddExpense() {
           </p>
         )}
 
-        <button type="submit" className="btn">
-          Add Expense
+        <button type="submit" className="btn" disabled={saving}>
+          {saving ? "Saving..." : "Add Expense"}
         </button>
       </form>
     </section>

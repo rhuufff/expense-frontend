@@ -5,14 +5,14 @@ import {
   useReducer,
   useState,
 } from "react"
-import { CATEGORIES } from "../constants.js"
+import * as api from "../api.js"
 
 const ExpenseContext = createContext(null)
-const STORAGE_KEY = "expenses"
-const STORAGE_STATUS_EVENT = "expense-storage-status"
 
 function expenseReducer(state, action) {
   switch (action.type) {
+    case "loaded":
+      return { ...state, expenses: action.expenses }
     case "added":
       return { ...state, expenses: [action.expense, ...state.expenses] }
     case "deleted":
@@ -29,111 +29,85 @@ function expenseReducer(state, action) {
           expense.id === action.expense.id ? action.expense : expense
         ),
       }
-    case "storage-status":
-      return { ...state, storageError: action.error }
     default:
       return state
   }
 }
 
-function isExpense(expense) {
-  return (
-    expense !== null &&
-    typeof expense === "object" &&
-    (typeof expense.id === "string" || Number.isFinite(expense.id)) &&
-    typeof expense.title === "string" &&
-    Number.isFinite(expense.amount) &&
-    expense.amount > 0 &&
-    CATEGORIES.includes(expense.category) &&
-    typeof expense.date === "string"
-  )
-}
-
-function loadExpenses() {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY)
-    if (!saved) return { expenses: [], storageError: "" }
-
-    const parsed = JSON.parse(saved)
-    if (!Array.isArray(parsed) || !parsed.every(isExpense)) {
-      return {
-        expenses: [],
-        storageError:
-          "Saved expense data is invalid. Add an expense to replace it.",
-      }
-    }
-
-    return { expenses: parsed, storageError: "" }
-  } catch (error) {
-    const details =
-      error instanceof Error ? ` ${error.message}` : " Storage is unavailable."
-    return {
-      expenses: [],
-      storageError: `Saved expenses could not be loaded.${details}`,
-    }
-  }
-}
-
 export function ExpenseProvider({ children }) {
-  const [state, dispatch] = useReducer(expenseReducer, null, loadExpenses)
-  const [shouldPersist, setShouldPersist] = useState(false)
-  const { expenses, storageError } = state
+  const [state, dispatch] = useReducer(expenseReducer, { expenses: [] })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
 
   useEffect(() => {
-    function handleStorageStatus(event) {
-      dispatch({ type: "storage-status", error: event.detail })
-    }
+    let ignore = false
 
-    window.addEventListener(STORAGE_STATUS_EVENT, handleStorageStatus)
-    return () =>
-      window.removeEventListener(STORAGE_STATUS_EVENT, handleStorageStatus)
+    api
+      .getExpenses()
+      .then((expenses) => {
+        if (ignore) return
+        dispatch({ type: "loaded", expenses })
+        setError("")
+      })
+      .catch(() => {
+        if (ignore) return
+        setError("Expenses load nahi ho paaye. Backend chal raha hai?")
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false)
+      })
+
+    return () => {
+      ignore = true
+    }
   }, [])
 
-  useEffect(() => {
-    if (!shouldPersist) return
-
+  async function addExpense(expense) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses))
-      window.dispatchEvent(
-        new CustomEvent(STORAGE_STATUS_EVENT, { detail: "" })
-      )
-    } catch (error) {
-      const details =
-        error instanceof Error ? ` ${error.message}` : " Storage is unavailable."
-      window.dispatchEvent(
-        new CustomEvent(STORAGE_STATUS_EVENT, {
-          detail: `Expenses could not be saved.${details}`,
-        })
-      )
+      const saved = await api.addExpense(expense)
+      dispatch({ type: "added", expense: saved })
+      setError("")
+      return true
+    } catch {
+      setError("Expense save nahi hua. Backend chal raha hai?")
+      return false
     }
-  }, [expenses, shouldPersist])
-
-  function addExpense(expense) {
-    dispatch({
-      type: "added",
-      expense: { ...expense, id: Date.now() },
-    })
-    setShouldPersist(true)
   }
 
-  function deleteExpense(id) {
-    dispatch({ type: "deleted", id })
-    setShouldPersist(true)
+  async function deleteExpense(id) {
+    try {
+      await api.deleteExpense(id)
+      dispatch({ type: "deleted", id })
+      setError("")
+      return true
+    } catch {
+      setError("Expense delete nahi hua. Backend chal raha hai?")
+      return false
+    }
   }
 
-  function updateExpense(expense) {
-    dispatch({ type: "updated", expense })
-    setShouldPersist(true)
+  async function updateExpense(expense) {
+    try {
+      const { id, ...data } = expense
+      const saved = await api.updateExpense(id, data)
+      dispatch({ type: "updated", expense: saved })
+      setError("")
+      return true
+    } catch {
+      setError("Expense update nahi hua. Backend chal raha hai?")
+      return false
+    }
   }
 
   return (
     <ExpenseContext.Provider
       value={{
-        expenses,
+        expenses: state.expenses,
         addExpense,
         deleteExpense,
         updateExpense,
-        storageError,
+        storageError: error,
+        loading,
       }}
     >
       {children}

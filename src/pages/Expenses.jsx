@@ -6,7 +6,7 @@ import { useDebounce } from "../hooks/useDebounce.js"
 import { formatCurrency } from "../utils.js"
 
 function Expenses() {
-  const { expenses, deleteExpense } = useExpenses()
+  const { expenses, deleteExpense, loading, storageError } = useExpenses()
   const [category, setCategory] = useState("All")
   const [search, setSearch] = useState("")
   const debouncedSearch = useDebounce(search)
@@ -27,6 +27,11 @@ function Expenses() {
   return (
     <section>
       <h1>Expenses</h1>
+      {storageError && (
+        <p role="alert" className="error">
+          {storageError}
+        </p>
+      )}
 
       <div className="toolbar">
         <select
@@ -55,10 +60,14 @@ function Expenses() {
         </strong>
       </div>
 
-      {visibleExpenses.length === 0 ? (
-        <div className="card empty">
-          Koi expense nahi hai. <Link to="/add">Pehla expense jodo</Link>
-        </div>
+      {loading ? (
+        <p>Expenses load ho rahe hain...</p>
+      ) : visibleExpenses.length === 0 ? (
+        storageError ? null : (
+          <div className="card empty">
+            Koi expense nahi hai. <Link to="/add">Pehla expense jodo</Link>
+          </div>
+        )
       ) : (
         <ul className="expense-list">
           {visibleExpenses.map((expense) => (

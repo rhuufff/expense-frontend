@@ -7,7 +7,7 @@ function Layout() {
   return (
     <>
       <nav className="navbar" aria-label="Main navigation">
-        <span className="brand">💰 Expense Tracker</span>
+        <span className="brand">💸 Pocket Money</span>
         <NavLink to="/" end className="nav-link">
           Dashboard
         </NavLink>
